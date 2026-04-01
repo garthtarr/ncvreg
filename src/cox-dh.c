@@ -4,6 +4,8 @@
 #include "R_ext/Rdynload.h"
 #include <R.h>
 #include <R_ext/Applic.h>
+#include <stdio.h>
+
 double crossprod(double *X, double *y, int n, int j);
 double wcrossprod(double *X, double *y, double *w, int n, int j);
 double wsqsum(double *X, double *w, int n, int j);
@@ -32,28 +34,30 @@ SEXP cleanupCox(double *a, double *r, double *h, int *e, double *eta, double *ha
 }
 
 // Coordinate descent for Cox models
-SEXP cdfit_cox_dh(SEXP X_, SEXP d_, SEXP penalty_, SEXP lambda, SEXP eps_, SEXP max_iter_, SEXP gamma_, SEXP multiplier, SEXP alpha_, SEXP dfmax_, SEXP user_, SEXP warn_) {
-
+SEXP cdfit_cox_dh(SEXP X_, SEXP d_, SEXP penalty_, SEXP lambda, SEXP eps_, SEXP max_iter_, SEXP gamma_, SEXP multiplier, SEXP alpha_, SEXP dfmax_, SEXP user_, SEXP warn_,
+                  SEXP intercept_) {
+  
   // Lengths/dimensions
   int n = length(d_);
   int p = length(X_)/n;
   int L = length(lambda);
-
   // Pointers
   double *X = REAL(X_);
   double *d = REAL(d_);
   const char *penalty = CHAR(STRING_ELT(penalty_, 0));
   double *lam = REAL(lambda);
+  double *intercept=REAL(intercept_);
   double eps = REAL(eps_)[0];
   int max_iter = INTEGER(max_iter_)[0];
   int tot_iter = 0;
   double gamma = REAL(gamma_)[0];
   double *m = REAL(multiplier);
-  double alpha = REAL(alpha_)[0];
+  //double alpha = REAL(alpha_)[0];
+  double * alpha =REAL(alpha_);
   int dfmax = INTEGER(dfmax_)[0];
   int user = INTEGER(user_)[0];
   int warn = INTEGER(warn_)[0];
-
+  
   // Outcome
   SEXP res, beta, Loss, iter, Eta;
   PROTECT(beta = allocVector(REALSXP, L*p));
@@ -64,7 +68,7 @@ SEXP cdfit_cox_dh(SEXP X_, SEXP d_, SEXP penalty_, SEXP lambda, SEXP eps_, SEXP 
   for (int i=0; i<L; i++) INTEGER(iter)[i] = 0;
   PROTECT(Eta = allocVector(REALSXP, L*n));
   for (int j=0; j<(L*n); j++) REAL(Eta)[j] = 0;
-
+  
   // Intermediate quantities
   double *a = Calloc(p, double);    // Beta from previous iteration
   for (int j=0; j<p; j++) a[j] = 0;
@@ -75,10 +79,10 @@ SEXP cdfit_cox_dh(SEXP X_, SEXP d_, SEXP penalty_, SEXP lambda, SEXP eps_, SEXP 
   int *e = Calloc(p, int);
   for (int j=0; j<p; j++) e[j] = 0;
   double *eta = Calloc(n, double);
-  for (int i=0; i<n; i++) eta[i] = 0;
+  for (int i=0; i<n; i++) eta[i] = intercept[i];
   double xwr, xwx, u, v, l1, l2, shift, si, s, nullDev;
   int lstart;
-
+  
   // If lam[0]=lam_max, skip lam[0] -- closed form sol'n available
   rsk[n-1] = 1;
   for (int i=n-2; i>=0; i--) rsk[i] = rsk[i+1] + 1;
@@ -90,14 +94,14 @@ SEXP cdfit_cox_dh(SEXP X_, SEXP d_, SEXP penalty_, SEXP lambda, SEXP eps_, SEXP 
     lstart = 1;
     REAL(Loss)[0] = nullDev;
   }
-
+  
   // Path
   for (int l=lstart; l<L; l++) {
     R_CheckUserInterrupt();
     if (l != 0) {
       // Assign a
       for (int j=0; j<p; j++) a[j] = b[(l-1)*p+j];
-
+      
       // Check dfmax
       int nv = 0;
       for (int j=0; j<p; j++) {
@@ -108,14 +112,14 @@ SEXP cdfit_cox_dh(SEXP X_, SEXP d_, SEXP penalty_, SEXP lambda, SEXP eps_, SEXP 
         break;
       }
     }
-
+    
     while (tot_iter < max_iter) {
       while (tot_iter < max_iter) {
         INTEGER(iter)[l]++;
         tot_iter++;
         REAL(Loss)[l] = 0;
         double maxChange = 0;
-
+        
         // Calculate haz, risk
         for (int i=0; i<n; i++) haz[i] = exp(eta[i]);
         rsk[n-1] = haz[n-1];
@@ -125,7 +129,7 @@ SEXP cdfit_cox_dh(SEXP X_, SEXP d_, SEXP penalty_, SEXP lambda, SEXP eps_, SEXP 
         for (int i=0; i<n; i++) {
           REAL(Loss)[l] += d[i]*eta[i] - d[i]*log(rsk[i]);
         }
-
+        
         // Approximate L
         h[0] = d[0]/rsk[0];
         for (int i=1; i<n; i++) {
@@ -136,8 +140,9 @@ SEXP cdfit_cox_dh(SEXP X_, SEXP d_, SEXP penalty_, SEXP lambda, SEXP eps_, SEXP 
           s = d[i] - h[i];
           if (h[i]==0) r[i]=0;
           else r[i] = s/h[i];
+          //r[i]=r[i]+intercept[i];
         }
-
+        
         // Check for saturation
         if (REAL(Loss)[l]/nullDev < .01) {
           if (warn) warning("Model saturated; exiting...");
@@ -145,24 +150,24 @@ SEXP cdfit_cox_dh(SEXP X_, SEXP d_, SEXP penalty_, SEXP lambda, SEXP eps_, SEXP 
           tot_iter = max_iter;
           break;
         }
-
+        
         // Covariates
         for (int j=0; j<p; j++) {
           if (e[j]) {
-
+            
             // Calculate u, v
             xwr = wcrossprod(X, r, h, n, j);
             xwx = wsqsum(X, h, n, j);
             u = xwr/n + (xwx/n)*a[j];
             v = xwx/n;
-
+            
             // Update b_j
-            l1 = lam[l] * m[j] * alpha;
-            l2 = lam[l] * m[j] * (1-alpha);
+            l1 = lam[l] * m[j] * alpha[j];
+            l2 = lam[l] * m[j] * (1-alpha[j]);
             if (strcmp(penalty,"MCP")==0) b[l*p+j] = MCP(u, l1, l2, gamma, v);
             if (strcmp(penalty,"SCAD")==0) b[l*p+j] = SCAD(u, l1, l2, gamma, v);
             if (strcmp(penalty,"lasso")==0) b[l*p+j] = lasso(u, l1, l2, v);
-
+            
             // Update r
             shift = b[l*p+j] - a[j];
             if (shift !=0) {
@@ -175,18 +180,18 @@ SEXP cdfit_cox_dh(SEXP X_, SEXP d_, SEXP penalty_, SEXP lambda, SEXP eps_, SEXP 
             }
           }
         }
-
+        
         // Check for convergence
         for (int j=0; j<p; j++) a[j] = b[l*p+j];
         if (maxChange < eps) break;
       }
-
+      
       // Scan for violations
       int violations = 0;
       for (int j=0; j<p; j++) {
         if (e[j]==0) {
           xwr = wcrossprod(X, r, h, n, j)/n;
-          l1 = lam[l] * m[j] * alpha;
+          l1 = lam[l] * m[j] * alpha[j];
           if (fabs(xwr) > l1) {
             e[j] = 1;
             violations++;

@@ -1,7 +1,9 @@
 ncvsurv <- function(X, y, penalty=c("MCP", "SCAD", "lasso"), gamma=switch(penalty, SCAD=3.7, 3),
-                    alpha=1, lambda.min=ifelse(n>p,.001,.05), nlambda=100, lambda, eps=1e-4, max.iter=10000,
-                    convex=TRUE, dfmax=p, penalty.factor=rep(1, ncol(X)), warn=TRUE, returnX, ...) {
-
+                    alpha=rep(1,p), lambda.min=ifelse(n>p,.001,.05), nlambda=100, lambda, eps=1e-4, max.iter=10000,
+                    convex=TRUE, dfmax=p, penalty.factor=rep(1, ncol(X)), warn=TRUE, returnX, intercept=rep(0,n),
+                    permu.weight=rep(1, n), ...) {
+  p <- ncol(X)
+  n <- nrow(X)
   # Coersion
   penalty <- match.arg(penalty)
   if (!inherits(X, "matrix")) {
@@ -21,13 +23,14 @@ ncvsurv <- function(X, y, penalty=c("MCP", "SCAD", "lasso"), gamma=switch(penalt
   if (gamma <= 1 & penalty=="MCP") stop("gamma must be greater than 1 for the MC penalty", call.=FALSE)
   if (gamma <= 2 & penalty=="SCAD") stop("gamma must be greater than 2 for the SCAD penalty", call.=FALSE)
   if (nlambda < 2) stop("nlambda must be at least 2", call.=FALSE)
-  if (alpha <= 0) stop("alpha must be greater than 0; choose a small positive number instead", call.=FALSE)
+  if (max(alpha) <=0) stop("alpha must be greater than 0; choose a small positive number instead", call.=FALSE)
   if (length(penalty.factor)!=ncol(X)) stop("penalty.factor does not match up with X", call.=FALSE)
   if (any(is.na(y)) | any(is.na(X))) stop("Missing data (NA's) detected.  Take actions (e.g., removing cases, removing features, imputation) to eliminate missing data before passing X and y to ncvreg", call.=FALSE)
 
   ## Set up XX, yy, lambda
   tOrder <- order(y[, 1])
   yy <- as.double(y[tOrder, 1])
+  intercept <- intercept[tOrder]
   Delta <- y[tOrder, 2]
   n <- length(yy)
   XX <- std(X[tOrder, , drop=FALSE])
@@ -45,8 +48,9 @@ ncvsurv <- function(X, y, penalty=c("MCP", "SCAD", "lasso"), gamma=switch(penalt
   }
 
   ## Fit
-  res <- .Call("cdfit_cox_dh", XX, Delta, penalty, lambda, eps, as.integer(max.iter), as.double(gamma), penalty.factor,
-               alpha, as.integer(dfmax), as.integer(user.lambda | any(penalty.factor==0)), as.integer(warn))
+  res <- .Call("cdfit_cox_dh", XX, Delta*permu.weight, penalty, lambda, eps, as.integer(max.iter), as.double(gamma), penalty.factor,
+               as.double(alpha), as.integer(dfmax), as.integer(user.lambda | any(penalty.factor==0)), as.integer(warn),
+               as.double(intercept))
   b <- matrix(res[[1]], p, nlambda)
   loss <- -1*res[[2]]
   iter <- res[[3]]
@@ -62,7 +66,7 @@ ncvsurv <- function(X, y, penalty=c("MCP", "SCAD", "lasso"), gamma=switch(penalt
   if (warn & sum(iter)==max.iter) warning("Algorithm failed to converge for some values of lambda")
 
   ## Local convexity?
-  convex.min <- if (convex) convexMin(b, XX, penalty, gamma, lambda*(1-alpha), "cox", penalty.factor, Delta=Delta) else NULL
+  convex.min <- if (convex) convexMin(b, XX, penalty, gamma, lambda*(1-max(alpha)), "cox", penalty.factor, Delta=Delta) else NULL
 
   ## Unstandardize
   beta <- matrix(0, nrow=ncol(X), ncol=length(lambda))

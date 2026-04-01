@@ -81,6 +81,7 @@ cv.ncvsurv <- function(X, y, ..., cluster, nfolds=10, seed, fold, se=c('quick', 
 cvf.surv <- function(i, XX, y, fold, cv.args) {
   cv.args$X <- XX[fold!=i, , drop=FALSE]
   cv.args$y <- y[fold!=i,]
+  cv.args$permu.weight <- cv.args$permu.weight[fold!=i]
   fit.i <- do.call("ncvsurv", cv.args)
 
   X2 <- XX[fold==i, , drop=FALSE]

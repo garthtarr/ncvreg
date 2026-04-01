@@ -7,7 +7,7 @@
 #include <R_ext/Applic.h>
 
 extern SEXP cdfit_binomial(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
-extern SEXP cdfit_cox_dh(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
+extern SEXP cdfit_cox_dh(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
 extern SEXP cdfit_gaussian(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
 extern SEXP cdfit_poisson(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
 extern SEXP rawfit_gaussian(SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP, SEXP);
@@ -95,7 +95,7 @@ double lasso(double z, double l1, double l2, double v) {
 
 static const R_CallMethodDef CallEntries[] = {
   {"cdfit_binomial", (DL_FUNC) &cdfit_binomial, 12},
-  {"cdfit_cox_dh",   (DL_FUNC) &cdfit_cox_dh,   12},
+  {"cdfit_cox_dh",   (DL_FUNC) &cdfit_cox_dh,   13},
   {"cdfit_gaussian", (DL_FUNC) &cdfit_gaussian, 11},
   {"rawfit_gaussian", (DL_FUNC) &rawfit_gaussian, 12},
   {"cdfit_poisson",  (DL_FUNC) &cdfit_poisson,  12},
